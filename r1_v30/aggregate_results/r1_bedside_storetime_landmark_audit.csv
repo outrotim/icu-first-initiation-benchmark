@@ -1,0 +1,9 @@
+landmark_hours,total_obs_chart_in_window,available_by_storetime_lt_lm,excluded_unvalidated_at_lm,unvalidated_fraction,domain
+6,3136543,2823859,312684,0.0997,bedside_vitals_and_gcs
+12,2647726,2360939,286787,0.1083,bedside_vitals_and_gcs
+18,2366641,2106522,260119,0.1099,bedside_vitals_and_gcs
+24,2110757,1877803,232954,0.1104,bedside_vitals_and_gcs
+6,185113,165150,19963,0.1078,urine_output
+12,219891,199262,20629,0.0938,urine_output
+18,207410,187255,20155,0.0972,urine_output
+24,186624,168620,18004,0.0965,urine_output

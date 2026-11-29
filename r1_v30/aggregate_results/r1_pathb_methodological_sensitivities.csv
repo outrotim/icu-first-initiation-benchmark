@@ -1,0 +1,11 @@
+Sensitivity Specification,Model,Test N,Events,AUROC,AUPRC,E/O,Slope,5% Cap (%),5% PPV (%),5% Reach (%)
+pathb_all_predictors_storetime_lt_lm_16var,Logistic Regression,"36,115",518,0.779,0.094,1.167,1.072,32.819,9.413,41.506
+pathb_all_predictors_storetime_lt_lm_16var,LightGBM,"36,115",518,0.788,0.111,1.206,1.062,33.591,9.635,43.050
+pathb_all_predictors_storetime_plus_o2,Logistic Regression,"36,115",518,0.788,0.099,1.201,1.045,35.328,10.133,43.629
+pathb_all_predictors_storetime_plus_o2,LightGBM,"36,115",518,0.796,0.117,1.224,1.044,36.486,10.465,45.753
+pathb_full_ehr_feed_storetime_elig_and_predictors,Logistic Regression,"36,141",516,0.779,0.089,1.163,1.084,32.946,9.403,41.473
+pathb_full_ehr_feed_storetime_elig_and_predictors,LightGBM,"36,141",516,0.789,0.111,1.213,1.077,34.109,9.735,43.217
+pathb_admission_year_adjusted_temporal_16var,Logistic Regression,"48,327",679,0.784,0.097,1.279,0.953,33.284,9.350,40.943
+pathb_admission_year_adjusted_temporal_16var,LightGBM,"48,327",679,0.793,0.112,1.320,0.995,35.199,9.888,45.214
+pathb_strict_nonoverlapping_admit_year_16var,Logistic Regression,"45,456",638,0.784,0.097,1.314,0.933,32.915,9.239,40.752
+pathb_strict_nonoverlapping_admit_year_16var,LightGBM,"45,456",638,0.796,0.118,1.356,0.978,34.953,9.811,43.887

@@ -261,5 +261,51 @@
       "events_gap1h": 201,
       "event_rate_pct": 1.7239020385825694
     }
-  ]
+  ],
+  "cvicu_6h_arrival_audit": {
+    "st6_uncleaned_total_n": 45120,
+    "st6_uncleaned_events_n": 1572,
+    "cvicu_events_6h_n": 825,
+    "cvicu_events_6h_no_vital_n": 693,
+    "cvicu_events_6h_no_vital_pct": 84.0,
+    "non_cvicu_events_6h_n": 747,
+    "non_cvicu_events_6h_no_vital_n": 81,
+    "non_cvicu_events_6h_no_vital_pct": 10.84,
+    "unmonitored_6h_events_total_n": 774,
+    "unmonitored_imv_minus_first_vital_median_h": 0.05,
+    "unmonitored_imv_minus_first_vital_q25_h": -0.01,
+    "unmonitored_imv_minus_first_vital_q75_h": 0.12,
+    "unmonitored_within_1h_pct": 99.2,
+    "unmonitored_csurg_n": 635,
+    "unmonitored_csurg_pct": 82.04,
+    "unmonitored_surgical_service_pct": 93.67,
+    "unmonitored_holding_or_pacu_n": 505,
+    "unmonitored_discharge_lounge_n": 262,
+    "unmonitored_pacu_n": 243,
+    "unmonitored_holding_or_pacu_pct": 65.25,
+    "unmonitored_has_intub_224385_n": 78,
+    "unmonitored_has_intub_224385_pct": 10.08,
+    "monitored_non_cvicu_6h_events_n": 666,
+    "monitored_non_cvicu_has_intub_224385_n": 422,
+    "monitored_non_cvicu_has_intub_224385_pct": 63.36
+  },
+  "in_icu_bounding_audit": {
+    "full_primary_events_6h_total": 1841,
+    "full_primary_events_6h_in_icu": 1837,
+    "test_events_6h_total": 518,
+    "test_events_6h_in_icu": 517,
+    "full_competing_death_6h_total": 259,
+    "full_competing_death_in_icu_6h": 251,
+    "full_competing_death_post_icu_ward_6h": 8,
+    "test_competing_death_6h_total": 75,
+    "test_competing_death_in_icu_6h": 72,
+    "test_competing_death_post_icu_ward_6h": 3
+  },
+  "anchor_year_offset_audit": {
+    "n_unique_primary_patients": 34281,
+    "offset_eq_0_pct": 68.5,
+    "offset_median_y": 0.0,
+    "offset_q75_y": 1.0,
+    "offset_p90_y": 5.0
+  }
 }

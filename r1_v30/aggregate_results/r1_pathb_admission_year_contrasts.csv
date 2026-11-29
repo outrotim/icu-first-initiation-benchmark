@@ -1,0 +1,16 @@
+Model A,Model B,Metric,Diff (A - B),95% Bootstrap CI,Bootstrap p
+LightGBM (admit-year split),Logistic Regression (admit-year split),auroc,+0.009,"(+0.000, +0.019)",0.048
+LightGBM (admit-year split),Logistic Regression (admit-year split),auprc,+0.015,"(+0.002, +0.029)",0.026
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_cap,+1.9 pp,"(-0.9, +4.6)",0.206
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_ppv,+0.5 pp,"(-0.2, +1.3)",0.206
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_reach,+4.3 pp,"(+1.3, +7.2)",0.002
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),auroc,+0.116,"(+0.095, +0.137)",<0.001
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),auprc,+0.079,"(+0.058, +0.104)",<0.001
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,+17.7 pp,"(+13.7, +21.5)",<0.001
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,+5.0 pp,"(+3.8, +6.1)",<0.001
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,+20.5 pp,"(+17.0, +25.3)",<0.001
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auroc,+0.107,"(+0.085, +0.128)",<0.001
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auprc,+0.064,"(+0.047, +0.085)",<0.001
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,+15.8 pp,"(+12.1, +19.7)",<0.001
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,+4.4 pp,"(+3.4, +5.6)",<0.001
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,+16.2 pp,"(+12.7, +20.9)",<0.001

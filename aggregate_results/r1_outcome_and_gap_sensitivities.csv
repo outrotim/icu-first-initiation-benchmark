@@ -1,0 +1,17 @@
+model,outcome_sensitivity,n,events,unique_event_patients,auroc,auprc,elig_5pct_capture_pct,elig_5pct_ppv_pct,elig_5pct_patient_reach_pct
+Logistic Regression,primary_harmonized_6h,36115,518,518,0.788,0.118,35.714,10.244,42.471
+Logistic Regression,primary_in_icu_bounded_6h,36115,517,517,0.789,0.118,35.783,10.244,42.553
+Logistic Regression,"prediction_gap_1h_(L+1,L+6]",35999,402,402,0.783,0.087,35.075,7.833,41.294
+Logistic Regression,"prediction_gap_2h_(L+2,L+6]",35906,309,309,0.771,0.056,31.715,5.457,37.864
+Logistic Regression,procedure_confirmed_225792_6h,36115,327,327,0.805,0.085,36.697,6.645,43.731
+Logistic Regression,intubation_confirmed_224385_6h,36115,182,182,0.786,0.028,33.516,3.378,42.308
+Logistic Regression,horizon_12h,36115,888,576,0.77,0.134,29.617,14.563,42.014
+Logistic Regression,horizon_24h,36115,1383,686,0.737,0.145,24.006,18.383,40.671
+LightGBM,primary_harmonized_6h,36115,518,518,0.803,0.141,35.135,10.078,43.629
+LightGBM,primary_in_icu_bounded_6h,36115,517,517,0.804,0.141,35.203,10.078,43.714
+LightGBM,"prediction_gap_1h_(L+1,L+6]",35999,402,402,0.798,0.108,34.08,7.611,42.786
+LightGBM,"prediction_gap_2h_(L+2,L+6]",35906,309,309,0.78,0.064,29.126,5.011,38.188
+LightGBM,procedure_confirmed_225792_6h,36115,327,327,0.812,0.095,37.615,6.811,44.343
+LightGBM,intubation_confirmed_224385_6h,36115,182,182,0.778,0.029,33.516,3.378,41.209
+LightGBM,horizon_12h,36115,888,576,0.783,0.15,30.068,14.784,42.882
+LightGBM,horizon_24h,36115,1383,686,0.752,0.162,24.801,18.992,41.545

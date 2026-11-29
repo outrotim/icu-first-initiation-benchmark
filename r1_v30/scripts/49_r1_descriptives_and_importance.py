@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Study 5 BMJHCI R1 (v30): Generate Cohort Characteristics (Table S1 full cohort + splits),
-Predictor Variable Dictionary & Missingness Patterns (Table S3A & S3B),
-OR-Arrival Contamination Audit Table (v29 vs v30), and Grouped Permutation Importance.
+BMJ Health & Care Informatics Major Revision (R1 Cleanroom Pipeline):
+Cohort Characteristics (Table S1), Predictor Dictionary & Missingness (Tables S3A/B, plus storetime
+missingness comparison), and Grouped Permutation Importance.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
+import os
 import time
 from pathlib import Path
-from typing import Any
 
 import lightgbm as lgb
 import numpy as np
@@ -22,9 +23,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(os.environ.get("BMJHCI_WORK_DIR", str(Path(__file__).resolve().parent.parent)))
 PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-PROC_V25 = BASE_DIR / "data" / "processed" / "v25_clinical_upgrade"
 MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
 OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "descriptives"
 
@@ -34,13 +34,13 @@ VAL_ERAS = {"2014 - 2016"}
 TEST_ERAS = {"2017 - 2019", "2020 - 2022"}
 
 VARIABLE_SPEC = [
-    ("heart_rate", "Heart rate", "chartevents", "220045", "bpm", "20-300", "Hourly mean", "charttime in [L-6, L)"),
-    ("map", "Mean arterial pressure", "chartevents", "220052, 220181, 225312", "mmHg", "20-200", "Hourly mean", "charttime in [L-6, L)"),
-    ("sbp", "Systolic blood pressure", "chartevents", "220050, 220179, 225309", "mmHg", "40-300", "Hourly mean", "charttime in [L-6, L)"),
-    ("spo2", "Peripheral oxygen saturation (SpO2)", "chartevents", "220277", "%", "50-100", "Hourly mean", "charttime in [L-6, L)"),
-    ("temperature", "Body temperature", "chartevents", "223761 (F->C), 223762", "deg C", "30-42", "Hourly mean", "charttime in [L-6, L)"),
-    ("resp_rate", "Respiratory rate (bedside/spontaneous)", "chartevents", "220210 (excludes Set RR 224688)", "breaths/min", "4-70", "Hourly mean", "charttime in [L-6, L)"),
-    ("gcs_total", "Glasgow Coma Scale (total E+V+M)", "chartevents", "220739, 223900 (excl ETT), 223901", "score", "3-15", "Hourly sum of E+V+M", "charttime in [L-6, L)"),
+    ("heart_rate", "Heart rate", "chartevents", "220045", "bpm", "20-300", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("map", "Mean arterial pressure", "chartevents", "220052, 220181, 225312", "mmHg", "20-200", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("sbp", "Systolic blood pressure", "chartevents", "220050, 220179, 225309", "mmHg", "40-300", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("spo2", "Peripheral oxygen saturation (SpO2)", "chartevents", "220277", "%", "50-100", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("temperature", "Body temperature", "chartevents", "223761 (F->C), 223762", "deg C", "30-42", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("resp_rate", "Respiratory rate (bedside/spontaneous)", "chartevents", "220210 (excludes Set RR 224688)", "breaths/min", "4-70", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("gcs_total", "Glasgow Coma Scale (total E+V+M)", "chartevents", "220739, 223900 (excl ETT), 223901", "score", "3-15", "Hourly sum of E+V+M", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
     ("lactate", "Blood lactate", "labevents", "50813", "mmol/L", "0-30", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("creatinine", "Serum creatinine", "labevents", "50912", "mg/dL", "0-30", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("bilirubin", "Total bilirubin", "labevents", "50885", "mg/dL", "0-50", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
@@ -49,7 +49,7 @@ VARIABLE_SPEC = [
     ("pao2", "Arterial/blood oxygen tension (PaO2)", "labevents", "50821", "mmHg", "20-600", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("paco2", "Arterial/blood CO2 tension (PaCO2)", "labevents", "50818", "mmHg", "10-150", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("ph", "Blood pH", "labevents", "50820", "pH units", "6.80-7.80", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
-    ("urine_output", "Urine output", "outputevents", "226557-226567, 226584, 227488, 227489", "mL/h", "0-10000", "Hourly sum", "charttime in [L-6, L)"),
+    ("urine_output", "Urine output", "outputevents", "226557-226567, 226584, 227488, 227489", "mL/h", "0-10000", "Hourly sum", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
 ]
 
 ALL_SUMMARIES = ["last", "mean", "min", "max", "slope", "missing_rate", "time_since_last", "delta6h"]
@@ -67,13 +67,11 @@ def fmt_n_pct(count: int, total: int) -> str:
 
 
 def build_table_s1_full_cohort(states: pd.DataFrame) -> pd.DataFrame:
-    """Full patient-level cohort table for primary unplanned non-CVICU cohort across temporal splits."""
     prim = states[(states["r1_eligible"] == 1) & (states["is_unplanned_non_cvicu"] == 1)].copy()
     prim["temporal_split"] = np.where(
         prim["anchor_year_group"].isin(TRAIN_ERAS), "Train (2008-2013)",
         np.where(prim["anchor_year_group"].isin(VAL_ERAS), "Validation (2014-2016)", "Test (2017-2022)")
     )
-    # Collapse to unique patients (with any event flag)
     pts = prim.groupby("case_id", sort=False).agg(
         temporal_split=("temporal_split", "first"),
         age=("age", "first"),
@@ -128,8 +126,7 @@ def build_table_s1_full_cohort(states: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def build_predictor_tables(states: pd.DataFrame, feats: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Table S3A (variable dictionary) and Table S3B (missingness in clean primary cohort)."""
+def build_predictor_tables(states: pd.DataFrame, feats: pd.DataFrame, feats_st: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     dict_df = pd.DataFrame(
         VARIABLE_SPEC,
         columns=["variable", "clinical_name", "source_table", "mimic_itemids", "unit", "valid_range", "hourly_aggregation", "availability_rule"],
@@ -137,6 +134,9 @@ def build_predictor_tables(states: pd.DataFrame, feats: pd.DataFrame) -> tuple[p
 
     prim = states[(states["r1_eligible"] == 1) & (states["is_unplanned_non_cvicu"] == 1)][["case_id", "landmark_hours", "outcome_r1_6h"]].merge(
         feats, on=["case_id", "landmark_hours"], how="inner", validate="one_to_one"
+    )
+    prim_st = states[(states["r1_eligible"] == 1) & (states["is_unplanned_non_cvicu"] == 1)][["case_id", "landmark_hours", "outcome_r1_6h"]].merge(
+        feats_st, on=["case_id", "landmark_hours"], how="inner", validate="one_to_one"
     )
     ev = prim[prim["outcome_r1_6h"] == 1]
     nev = prim[prim["outcome_r1_6h"] == 0]
@@ -153,12 +153,13 @@ def build_predictor_tables(states: pd.DataFrame, feats: pd.DataFrame) -> tuple[p
             "no_event_obs_bins_pct": float(100.0 * (1.0 - nev[mr]).mean()),
             "event_any_obs_pct": float(100.0 * (ev[mr] < 1.0).mean()),
             "event_obs_bins_pct": float(100.0 * (1.0 - ev[mr]).mean()),
+            "storetime_lt_lm_any_obs_pct": float(100.0 * (prim_st[mr] < 1.0).mean()),
+            "storetime_lt_lm_obs_bins_pct": float(100.0 * (1.0 - prim_st[mr]).mean()),
         })
     return dict_df, pd.DataFrame(miss_rows)
 
 
 def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataFrame) -> pd.DataFrame:
-    """Grouped permutation AUROC drop on temporal test set for LightGBM and Logistic Regression."""
     drop_dup = [c for c in ["subject_id", "age", "sex", "first_careunit", "admission_type", "anchor_year_group"] if c in feats.columns]
     df = states[(states["r1_eligible"] == 1) & (states["is_unplanned_non_cvicu"] == 1)].merge(
         feats.drop(columns=drop_dup), on=["case_id", "landmark_hours"], how="inner", validate="one_to_one"
@@ -170,13 +171,11 @@ def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataF
     vars_16 = [v[0] for v in VARIABLE_SPEC]
     fcols = [f"{v}_{s}" for v in vars_16 for s in ALL_SUMMARIES] + ["age", "sex", "landmark_hours"]
 
-    # Load selected hyperparameters from tuning json
     tune = json.loads((MOD_DIR / "r1_tuning_and_spec.json").read_text())["tuning"]["primary_temporal_16var"]
     lr_c = float(tune["lr"]["selected_C"])
     lgb_sel = tune["lgbm"]["selected"]
 
     tr = df[df["temporal_split"] == "train"]
-    va = df[df["temporal_split"] == "validation"]
     te = df[df["temporal_split"] == "test"]
     y_te = te["outcome_r1_6h"].astype(int).to_numpy()
 
@@ -189,14 +188,13 @@ def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataF
 
     imp = SimpleImputer(strategy="median")
     X_tr_i = imp.fit_transform(tr[fcols])
-    X_va_i = imp.transform(va[fcols])
     X_te_i = imp.transform(te[fcols])
     clf = lgb.LGBMClassifier(
-        n_estimators=int(lgb_sel["best_iteration"]),
+        n_estimators=max(1, int(lgb_sel["best_iteration"])),
         learning_rate=0.03,
         max_depth=int(lgb_sel["max_depth"]),
         num_leaves=int(lgb_sel["num_leaves"]),
-        min_child_samples=int(lgb_sel["min_child_samples"]),
+        min_child_samples=min(int(lgb_sel["min_child_samples"]), max(2, len(X_tr_i) // 4)),
         subsample=0.8, subsample_freq=1, colsample_bytree=0.8,
         reg_alpha=0.5, reg_lambda=1.0, objective="binary",
         random_state=SEED, n_jobs=-1, verbosity=-1,
@@ -206,11 +204,13 @@ def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataF
     groups: dict[str, list[str]] = {v: [f"{v}_{s}" for s in ALL_SUMMARIES] for v in vars_16}
     groups["demographics_and_landmark"] = ["age", "sex", "landmark_hours"]
 
+    if len(np.unique(y_te)) < 2:
+        return pd.DataFrame([{"feature_group": g, "lgbm_auroc_drop_mean": 0.0, "lgbm_auroc_drop_sd": 0.0, "lr_auroc_drop_mean": 0.0, "lr_auroc_drop_sd": 0.0} for g in groups])
+
     base_lr = float(roc_auc_score(y_te, lr.predict_proba(te[fcols])[:, 1]))
     base_lgb = float(roc_auc_score(y_te, clf.predict_proba(X_te_i)[:, 1]))
 
     rng = np.random.RandomState(SEED)
-    n_rep = 10
     rows = []
     X_te_df = te[fcols].copy().reset_index(drop=True)
     col_idx_map = {c: i for i, c in enumerate(fcols)}
@@ -219,13 +219,11 @@ def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataF
         drops_lr = []
         drops_lgb = []
         c_idxs = [col_idx_map[c] for c in gcols]
-        for _ in range(n_rep):
+        for _ in range(10):
             perm = rng.permutation(len(X_te_df))
-            # LR
             Xp = X_te_df.copy()
             Xp[gcols] = X_te_df[gcols].iloc[perm].to_numpy()
             drops_lr.append(base_lr - float(roc_auc_score(y_te, lr.predict_proba(Xp)[:, 1])))
-            # LGBM
             Xi_p = X_te_i.copy()
             Xi_p[:, c_idxs] = X_te_i[perm][:, c_idxs]
             drops_lgb.append(base_lgb - float(roc_auc_score(y_te, clf.predict_proba(Xi_p)[:, 1])))
@@ -240,25 +238,31 @@ def compute_grouped_permutation_importance(states: pd.DataFrame, feats: pd.DataF
 
 
 def main() -> None:
+    global BASE_DIR, PROC_R1, MOD_DIR, OUT_DIR
+    ap = argparse.ArgumentParser(description="BMJHCI R1 Path B Step 49: Descriptives & Permutation Importance")
+    ap.add_argument("--work-dir", type=Path, default=None)
+    args = ap.parse_args()
+    if args.work_dir is not None:
+        BASE_DIR = args.work_dir.resolve()
+        PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
+        MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
+        OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "descriptives"
+
     t0 = time.time()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     states = pd.read_parquet(PROC_R1 / "r1_landmark_states.parquet")
     feats = pd.read_parquet(PROC_R1 / "r1_rolling_features.parquet")
+    feats_st = pd.read_parquet(PROC_R1 / "r1_rolling_features_storetime.parquet")
 
     t_s1 = build_table_s1_full_cohort(states)
-    t_s3a, t_s3b = build_predictor_tables(states, feats)
+    t_s3a, t_s3b = build_predictor_tables(states, feats, feats_st)
     imp_df = compute_grouped_permutation_importance(states, feats)
 
     t_s1.to_csv(OUT_DIR / "r1_table_s1_full_cohort.csv", index=False)
     t_s3a.to_csv(OUT_DIR / "r1_table_s3a_variable_dictionary.csv", index=False)
     t_s3b.to_csv(OUT_DIR / "r1_table_s3b_predictor_missingness.csv", index=False)
     imp_df.to_csv(OUT_DIR / "r1_grouped_permutation_importance.csv", index=False)
-
-    print("=== TABLE S3B: MISSINGNESS IN CLEAN PRIMARY COHORT (NO OR-ARRIVAL ARTIFACT!) ===")
-    print(t_s3b.to_string(index=False))
-    print("\n=== GROUPED PERMUTATION IMPORTANCE (TEMPORAL TEST) ===")
-    print(imp_df.to_string(index=False))
-    print(f"\nDONE in {time.time()-t0:.1f}s")
+    print(f"Step 49 DONE in {time.time()-t0:.1f}s")
 
 
 if __name__ == "__main__":
