@@ -2,8 +2,9 @@ DUAL-LICENSE NOTICE
 
 1. Code license
 
-The files eligibility_aware_evaluation.py and reproduce_figures.py are
-licensed under the MIT License.
+All analysis, audit, evaluation, and figure-reproduction scripts in this
+repository (including scripts/*.py, run_all_cleanroom.py, and archived scripts
+in r1_v30/ and legacy_initial_submission/) are licensed under the MIT License.
 
 MIT License
 
@@ -29,8 +30,9 @@ SOFTWARE.
 
 2. Aggregate data and parameter-table license
 
-The files figure_source_data.json and study_specification.csv are licensed
-under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+All aggregate summary tables and study specifications in aggregate_results/,
+r1_v30/aggregate_results/, and legacy_initial_submission/ are licensed under
+the Creative Commons Attribution 4.0 International License (CC BY 4.0).
 License text: https://creativecommons.org/licenses/by/4.0/legalcode
 
 No license in this repository grants access to or redistribution rights for

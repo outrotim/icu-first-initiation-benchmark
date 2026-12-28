@@ -1,0 +1,15 @@
+cohort,icu_group,events,adt_non_icu_n,adt_non_icu_pct,gap2h_no_224385_n,gap2h_no_224385_pct,gap3h_pre_ev_n,gap3h_pre_ev_pct,suspected_offunit_n,suspected_offunit_pct,intub_224385_n,intub_224385_pct
+Temporal test (2017-2022),SICU,72,0,0.0,23,31.9,17,23.6,23,31.9,21,29.2
+Temporal test (2017-2022),TSICU,72,2,2.8,35,48.6,25,34.7,35,48.6,14,19.4
+Temporal test (2017-2022),MICU,138,0,0.0,12,8.7,5,3.6,12,8.7,63,45.7
+Temporal test (2017-2022),MICU/SICU,114,0,0.0,12,10.5,3,2.6,12,10.5,34,29.8
+Temporal test (2017-2022),CCU,49,0,0.0,10,20.4,9,18.4,10,20.4,19,38.8
+Temporal test (2017-2022),Neuro / Other ICU,71,0,0.0,11,15.5,10,14.1,11,15.5,31,43.7
+Temporal test (2017-2022),Overall,516,2,0.4,103,20.0,69,13.4,103,20.0,182,35.3
+Full primary cohort (2008-2022),SICU,330,1,0.3,105,31.8,82,24.8,106,32.1,128,38.8
+Full primary cohort (2008-2022),TSICU,257,2,0.8,93,36.2,74,28.8,93,36.2,90,35.0
+Full primary cohort (2008-2022),MICU,590,0,0.0,45,7.6,28,4.7,45,7.6,355,60.2
+Full primary cohort (2008-2022),MICU/SICU,410,0,0.0,42,10.2,15,3.7,42,10.2,190,46.3
+Full primary cohort (2008-2022),CCU,145,0,0.0,27,18.6,22,15.2,27,18.6,76,52.4
+Full primary cohort (2008-2022),Neuro / Other ICU,102,0,0.0,16,15.7,13,12.7,16,15.7,48,47.1
+Full primary cohort (2008-2022),Overall,1834,3,0.2,328,17.9,234,12.8,329,17.9,887,48.4

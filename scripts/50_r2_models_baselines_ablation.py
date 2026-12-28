@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-BMJ Health & Care Informatics Major Revision (R1 Cleanroom Pipeline):
+Study 5 BMJHCI R1 (Path B Complete Cleanroom Edition):
 Model Development, Anchor-Era & Admission-Year-Adjusted Temporal Validation,
 All-Predictor storetime < Landmark Sensitivity Suite, Fixed Horizon-Specific S9 Reach,
 In-ICU Bounded Outcome Check, Clinical Baselines, and Ablations.
@@ -29,8 +29,8 @@ from sklearn.preprocessing import StandardScaler
 
 
 BASE_DIR = Path(os.environ.get("BMJHCI_WORK_DIR", str(Path(__file__).resolve().parent.parent)))
-PROC_DIR = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
+PROC_DIR = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
+OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
 
 SEED = 42
 LANDMARKS = [6.0, 12.0, 18.0, 24.0]
@@ -104,17 +104,17 @@ def compute_cal_stats(y: np.ndarray, p: np.ndarray) -> dict[str, float]:
 def compute_modified_news2(df: pd.DataFrame, include_o2: bool = False) -> np.ndarray:
     score = np.zeros(len(df), dtype=float)
     rr = pd.to_numeric(df["resp_rate_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(rr), 0, np.where((rr <= 8) | (rr >= 25), 3, np.where((rr >= 21) & (rr <= 24), 2, np.where((rr >= 9) & (rr <= 11), 1, 0))))
+    score += np.where(np.isnan(rr), 0, np.where((rr <= 8.0) | (rr > 24.0), 3, np.where((rr > 20.0) & (rr <= 24.0), 2, np.where((rr > 8.0) & (rr <= 11.0), 1, 0))))
     spo2 = pd.to_numeric(df["spo2_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(spo2), 0, np.where(spo2 <= 91, 3, np.where(spo2 <= 93, 2, np.where(spo2 <= 95, 1, 0))))
+    score += np.where(np.isnan(spo2), 0, np.where(spo2 <= 91.0, 3, np.where(spo2 <= 93.0, 2, np.where(spo2 <= 95.0, 1, 0))))
     sbp = pd.to_numeric(df["sbp_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(sbp), 0, np.where((sbp <= 90) | (sbp >= 220), 3, np.where(sbp <= 100, 2, np.where(sbp <= 110, 1, 0))))
+    score += np.where(np.isnan(sbp), 0, np.where((sbp <= 90.0) | (sbp >= 220.0), 3, np.where(sbp <= 100.0, 2, np.where(sbp <= 110.0, 1, 0))))
     hr = pd.to_numeric(df["heart_rate_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(hr), 0, np.where((hr <= 40) | (hr >= 131), 3, np.where((hr >= 111) & (hr <= 130), 2, np.where(((hr >= 41) & (hr <= 50)) | ((hr >= 91) & (hr <= 110)), 1, 0))))
+    score += np.where(np.isnan(hr), 0, np.where((hr <= 40.0) | (hr > 130.0), 3, np.where((hr > 110.0) & (hr <= 130.0), 2, np.where(((hr > 40.0) & (hr <= 50.0)) | ((hr > 90.0) & (hr <= 110.0)), 1, 0))))
     gcs = pd.to_numeric(df["gcs_total_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(gcs), 0, np.where(gcs < 15, 3, 0))
+    score += np.where(np.isnan(gcs), 0, np.where(gcs < 15.0, 3, 0))
     temp = pd.to_numeric(df["temperature_last"], errors="coerce").to_numpy()
-    score += np.where(np.isnan(temp), 0, np.where(temp <= 35.0, 3, np.where(temp >= 39.1, 2, np.where(((temp >= 35.1) & (temp <= 36.0)) | ((temp >= 38.1) & (temp <= 39.0)), 1, 0))))
+    score += np.where(np.isnan(temp), 0, np.where(temp <= 35.0, 3, np.where(temp > 39.0, 2, np.where(((temp > 35.0) & (temp <= 36.0)) | ((temp > 38.0) & (temp <= 39.0)), 1, 0))))
     if include_o2:
         o2 = pd.to_numeric(df["o2_any_flag"], errors="coerce").fillna(0).to_numpy()
         score += np.where(o2 >= 1, 2, 0)
@@ -380,8 +380,8 @@ def main() -> None:
     args = ap.parse_args()
     if args.work_dir is not None:
         BASE_DIR = args.work_dir.resolve()
-        PROC_DIR = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-        OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
+        PROC_DIR = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
+        OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
 
     t0 = time.time()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -393,21 +393,22 @@ def main() -> None:
     df = states.merge(feats.drop(columns=drop_dup), on=["case_id", "landmark_hours"], how="inner", validate="one_to_one")
     df_st = states.merge(feats_st.drop(columns=drop_dup), on=["case_id", "landmark_hours"], how="inner", validate="one_to_one")
 
-    # Splits: (1) anchor-era split, (2) random split, (3) midpoint admission-year split, (4) strict non-overlapping admission-year split
+    # Splits: (1) strict non-overlapping admission-year split (PRIMARY), (2) anchor-era split, (3) random split, (4) midpoint admission-year split
     for d in (df, df_st):
-        d["temporal_split"] = np.where(
+        d["anchor_era_split"] = np.where(
             d["anchor_year_group"].isin(TRAIN_ERAS), "train",
             np.where(d["anchor_year_group"].isin(VAL_ERAS), "validation", "test")
-        )
-        d["random_split"] = build_random_split(d["case_id"], seed=SEED)
-        d["admit_year_split"] = np.where(
-            d["approx_admit_year"] <= 2013.5, "train",
-            np.where(d["approx_admit_year"] <= 2016.5, "validation", "test")
         )
         d["strict_admit_year_split"] = np.where(
             d["max_admit_year"] <= 2013, "train",
             np.where((d["min_admit_year"] >= 2014) & (d["max_admit_year"] <= 2016), "validation",
                      np.where(d["min_admit_year"] >= 2017, "test", "boundary_excluded"))
+        )
+        d["temporal_split"] = d["anchor_era_split"]
+        d["random_split"] = build_random_split(d["case_id"], seed=SEED)
+        d["admit_year_split"] = np.where(
+            d["approx_admit_year"] <= 2013.5, "train",
+            np.where(d["approx_admit_year"] <= 2016.5, "validation", "test")
         )
         d["baseline_mnews2"] = compute_modified_news2(d, include_o2=False)
         d["baseline_mnews2_o2"] = compute_modified_news2(d, include_o2=True)
@@ -581,8 +582,9 @@ def main() -> None:
     te_s["lgb_inc_score"] = predict_model(lgb_inc, te_s[f_primary_16])
     te_s["lr_hist_score"] = predict_model(lr_hist, te_s[f_primary_16])
     te_s["lgb_hist_score"] = predict_model(lgb_hist, te_s[f_primary_16])
+    extra_elig_cols = [c for c in ["prior_any_imv", "has_prior_bedside_vital"] if c in te_s.columns]
     te_s[[
-        "case_id", "subject_id", "landmark_hours", "anchor_year_group", "r1_eligible",
+        "case_id", "subject_id", "landmark_hours", "anchor_year_group", "r1_eligible", *extra_elig_cols,
         "outcome_r1_6h", "history_inclusive_outcome_r1", "event_time_r1_hours", "lead_time_r1_hours",
         "lr_inc_score", "lgb_inc_score", "lr_hist_score", "lgb_hist_score",
     ]].to_parquet(OUT_DIR / "r1_factorial_all_scheduled_test.parquet", index=False)
@@ -618,6 +620,20 @@ def main() -> None:
             on=["case_id", "landmark_hours"], how="left", validate="many_to_one",
         )
         preds_st16.to_parquet(OUT_DIR / "r1_pathb_storetime_16var_predictions.parquet", index=False)
+        st_te_p = preds_st16[preds_st16["split"] == "test"].copy()
+        st_era_rows = []
+        for mname in ["Logistic Regression", "LightGBM"]:
+            sub = st_te_p[st_te_p["model"] == mname]
+            for cal_label, pcol in [("pooled_cal", "y_pred_pooled_cal"), ("landmark_cal", "y_pred_lm_cal")]:
+                for era in ["2017 - 2019", "2020 - 2022", "2017 - 2022 (pooled)"]:
+                    d_e = sub if era.endswith("(pooled)") else sub[sub["anchor_year_group"] == era]
+                    res = evaluate_predictions_with_quota(d_e, "outcome_r1_6h", pcol)
+                    st_era_rows.append({"model": mname, "calibration": cal_label, "stratum_type": "era", "stratum": era, **res})
+                for lm in LANDMARKS:
+                    d_l = sub[sub["landmark_hours"] == lm]
+                    res = evaluate_predictions_with_quota(d_l, "outcome_r1_6h", pcol)
+                    st_era_rows.append({"model": mname, "calibration": cal_label, "stratum_type": "landmark", "stratum": f"{int(lm)}h", **res})
+        pd.DataFrame(st_era_rows).to_csv(OUT_DIR / "r2_storetime_era_and_landmark_performance.csv", index=False)
 
     r_sto2, _, _ = run_suite_on_dataframe(
         prim_st, "temporal_split", f_plus_o2, "outcome_r1_6h",
@@ -652,32 +668,21 @@ def main() -> None:
 
     prim_strict_yr = prim[prim["strict_admit_year_split"].isin({"train", "validation", "test"})].copy()
     if all((prim_strict_yr["strict_admit_year_split"] == sp).any() for sp in ("train", "validation", "test")):
-        r_strict_yr, _, _ = run_suite_on_dataframe(
+        r_strict_yr, preds_strict_yr, tune_strict_yr = run_suite_on_dataframe(
             prim_strict_yr, "strict_admit_year_split", f_primary_16, "outcome_r1_6h",
-            "pathb_strict_nonoverlapping_admit_year_16var", save_preds=False
+            "pathb_strict_nonoverlapping_admit_year_16var", save_preds=True
         )
         all_rows.extend(r_strict_yr)
+        tuning_logs["pathb_strict_nonoverlapping_16var"] = tune_strict_yr
+        if preds_strict_yr is not None:
+            preds_strict_yr = preds_strict_yr.merge(
+                prim_strict_yr[["case_id", "landmark_hours", "baseline_mnews2"]],
+                on=["case_id", "landmark_hours"], how="left", validate="many_to_one",
+            )
+            preds_strict_yr.to_parquet(OUT_DIR / "r2_strict_nonoverlapping_predictions.parquet", index=False)
 
     summary_df = pd.DataFrame(all_rows)
     summary_df.to_csv(OUT_DIR / "r1_model_comparison_and_ablations.csv", index=False)
-    pb_sub = summary_df[
-        (summary_df["calibration"] == "landmark_specific_validation")
-        & (summary_df["suite"].astype(str).str.startswith("pathb_"))
-    ].copy()
-    if len(pb_sub) > 0:
-        pd.DataFrame({
-            "Sensitivity Specification": pb_sub["suite"],
-            "Model": pb_sub["model"],
-            "Test N": pb_sub["n"].map(lambda x: f"{int(x):,}"),
-            "Events": pb_sub["events"].astype(int),
-            "AUROC": pb_sub["auroc"].round(3),
-            "AUPRC": pb_sub["auprc"].round(3),
-            "E/O": pb_sub["eo_ratio"].round(3),
-            "Slope": pb_sub["cal_slope"].round(3),
-            "5% Cap (%)": pb_sub["elig_5pct_capture_pct"].round(3),
-            "5% PPV (%)": pb_sub["elig_5pct_ppv_pct"].round(3),
-            "5% Reach (%)": pb_sub["elig_5pct_patient_reach_pct"].round(3),
-        }).to_csv(OUT_DIR / "r1_pathb_methodological_sensitivities.csv", index=False)
     (OUT_DIR / "r1_tuning_and_spec.json").write_text(
         json.dumps({"elapsed_seconds": round(time.time() - t0, 2), "tuning": tuning_logs}, indent=2), encoding="utf-8"
     )

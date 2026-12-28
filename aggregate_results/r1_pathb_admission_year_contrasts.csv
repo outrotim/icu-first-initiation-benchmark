@@ -1,16 +1,16 @@
-Model A,Model B,Metric,Diff (A - B),95% Bootstrap CI,Bootstrap p
-LightGBM (admit-year split),Logistic Regression (admit-year split),auroc,+0.009,"(+0.000, +0.019)",0.048
-LightGBM (admit-year split),Logistic Regression (admit-year split),auprc,+0.015,"(+0.002, +0.029)",0.026
-LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_cap,+1.9 pp,"(-0.9, +4.6)",0.206
-LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_ppv,+0.5 pp,"(-0.2, +1.3)",0.206
-LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_reach,+4.3 pp,"(+1.3, +7.2)",0.002
-LightGBM (admit-year split),Modified NEWS2 (admit-year split),auroc,+0.116,"(+0.095, +0.137)",<0.001
-LightGBM (admit-year split),Modified NEWS2 (admit-year split),auprc,+0.079,"(+0.058, +0.104)",<0.001
-LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,+17.7 pp,"(+13.7, +21.5)",<0.001
-LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,+5.0 pp,"(+3.8, +6.1)",<0.001
-LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,+20.5 pp,"(+17.0, +25.3)",<0.001
-Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auroc,+0.107,"(+0.085, +0.128)",<0.001
-Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auprc,+0.064,"(+0.047, +0.085)",<0.001
-Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,+15.8 pp,"(+12.1, +19.7)",<0.001
-Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,+4.4 pp,"(+3.4, +5.6)",<0.001
-Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,+16.2 pp,"(+12.7, +20.9)",<0.001
+model_a,model_b,metric,value_a,value_b,diff_a_minus_b,ci_lo,ci_hi,boot_p
+LightGBM (admit-year split),Logistic Regression (admit-year split),auroc,0.7952490365914436,0.7859404200739126,0.00930861651753101,-0.0003024925450233001,0.018776241699769065,0.058
+LightGBM (admit-year split),Logistic Regression (admit-year split),auprc,0.11755229708663104,0.0991132161872967,0.01843908089933434,0.005542230582996657,0.03299990854137812,0.01
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_cap,35.15509601181684,34.26883308714919,0.8862629246676477,-1.862631550759175,3.9618238607640617,0.518
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_ppv,9.859154929577464,9.610604805302403,0.24855012427506118,-0.4988903026494024,1.1161637040099208,0.518
+LightGBM (admit-year split),Logistic Regression (admit-year split),elig_5pct_reach,44.608567208271786,42.39290989660266,2.2156573116691263,-0.4367451584647785,5.4988966200544915,0.12
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),auroc,0.7952490365914436,0.6806171153881673,0.11463192120327637,0.09351023709681205,0.13677581525607269,0.0
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),auprc,0.11755229708663104,0.03315846296181763,0.08439383412481341,0.06361832020397543,0.10891058001994576,0.0
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,35.15509601181684,17.725258493353028,17.42983751846381,13.553789393381386,21.24314232806064,0.0
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,9.859154929577464,4.971002485501243,4.888152444076221,3.7984415410798666,6.014164419302264,0.0
+LightGBM (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,44.608567208271786,24.963072378138847,19.64549483013294,15.794613239748086,23.884209073487057,0.0
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auroc,0.7859404200739126,0.6806171153881673,0.10532330468574536,0.08433362446002089,0.12733153434765695,0.0
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),auprc,0.0991132161872967,0.03315846296181763,0.06595475322547906,0.050314392388026805,0.08618696052141266,0.0
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_cap,34.26883308714919,17.725258493353028,16.543574593796162,12.303194451218522,20.272471168236635,0.0
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_ppv,9.610604805302403,4.971002485501243,4.63960231980116,3.4345011876892,5.714344892886732,0.0
+Logistic Regression (admit-year split),Modified NEWS2 (admit-year split),elig_5pct_reach,42.39290989660266,24.963072378138847,17.429837518463813,13.20445231504098,21.507609283963195,0.0

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-BMJ Health & Care Informatics Major Revision (R1 Cleanroom Pipeline):
+Study 5 BMJHCI R1 (Path B Complete Cleanroom Edition):
 Unified Cohort Audit, Multi-Source Outcome Reconstruction, Self-Contained Code-Status (DNI/CMO)
 Extraction, All-Predictor storetime < Landmark Extraction, In-ICU Bounding Audit, and
 Admission-Year Offset Audit.
@@ -27,7 +27,7 @@ BASE_DIR = Path(os.environ.get("BMJHCI_WORK_DIR", str(Path(__file__).resolve().p
 RAW_DIR = Path(os.environ.get("MIMIC_IV_DIR", str(BASE_DIR / "data" / "raw" / "mimic_iv")))
 SSD_HOSP_DIR = Path(os.environ.get("MIMIC_IV_HOSP_DIR", str(RAW_DIR / "hosp")))
 OUT_PROC_DIR = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-OUT_RES_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "audit"
+OUT_RES_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "audit"
 
 CVICU_NAME = "Cardiac Vascular Intensive Care Unit (CVICU)"
 PLANNED_SURGICAL_ADMISSIONS = {"ELECTIVE", "SURGICAL SAME DAY ADMISSION"}
@@ -100,7 +100,7 @@ LAB_ITEM_MAP: dict[int, str] = {
 
 URINE_ITEMIDS = {
     226559, 226560, 226561, 226584, 226563, 226564,
-    226565, 226567, 226557, 227488, 227489,
+    226565, 226567, 226557, 227489,
 }
 
 INVASIVE_VENT_MODES_EXACT = {
@@ -209,7 +209,6 @@ def build_cohort_and_flow() -> tuple[pd.DataFrame, dict[str, Any]]:
     flow["excluded_los_le_6h"] = int(short_stay_mask.sum())
     cohort = first_stays[first_stays["icu_los_hours"].gt(6.0)].copy().reset_index(drop=True)
     cohort["case_id"] = "mimic_" + cohort["stay_id"].astype(str)
-    cohort["age"] = cohort["anchor_age"].astype(float)
     cohort["sex"] = cohort["gender"].eq("M").astype(int)
     cohort["deathtime"] = pd.to_datetime(cohort["deathtime"], format="mixed", errors="coerce")
     cohort["death_hours"] = (cohort["deathtime"] - cohort["intime"]).dt.total_seconds() / 3600.0
@@ -220,6 +219,7 @@ def build_cohort_and_flow() -> tuple[pd.DataFrame, dict[str, Any]]:
     cohort["intime_year"] = cohort["intime"].dt.year.astype(int)
     cohort["anchor_year"] = cohort["anchor_year"].astype(int)
     cohort["year_offset"] = cohort["intime_year"] - cohort["anchor_year"]
+    cohort["age"] = cohort["anchor_age"].astype(float) + cohort["year_offset"].astype(float)
     g_start = cohort["anchor_year_group"].map(lambda g: ANCHOR_GROUP_BOUNDS.get(str(g), (2008, 2010, 2009.0))[0])
     g_end = cohort["anchor_year_group"].map(lambda g: ANCHOR_GROUP_BOUNDS.get(str(g), (2008, 2010, 2009.0))[1])
     g_mid = cohort["anchor_year_group"].map(lambda g: ANCHOR_GROUP_BOUNDS.get(str(g), (2008, 2010, 2009.0))[2])
@@ -639,11 +639,28 @@ def extract_labs_and_urine(cohort: pd.DataFrame) -> dict[str, Any]:
         pl.col("intime").cast(pl.Datetime("us")),
     )
 
+    q_non_art_spec = (
+        pl.scan_csv(
+            str(resolve_mimic_file("hosp", "labevents")),
+            schema_overrides={"hadm_id": pl.Int64, "specimen_id": pl.Int64, "itemid": pl.Int64, "value": pl.Utf8},
+            ignore_errors=True,
+        )
+        .select(["hadm_id", "specimen_id", "itemid", "value"])
+        .filter(
+            (pl.col("itemid") == 50800)
+            & pl.col("value").str.to_uppercase().str.contains(r"VEN|MIX|CAP")
+        )
+        .join(coh_hadm.lazy().select(["hadm_id"]), on="hadm_id", how="inner")
+        .select(["specimen_id"])
+        .unique()
+    )
+
     q_lab = (
         pl.scan_csv(
             str(resolve_mimic_file("hosp", "labevents")),
             schema_overrides={
                 "hadm_id": pl.Int64,
+                "specimen_id": pl.Int64,
                 "itemid": pl.Int64,
                 "charttime": pl.Utf8,
                 "storetime": pl.Utf8,
@@ -651,9 +668,11 @@ def extract_labs_and_urine(cohort: pd.DataFrame) -> dict[str, Any]:
             },
             ignore_errors=True,
         )
-        .select(["hadm_id", "itemid", "charttime", "storetime", "valuenum"])
+        .select(["hadm_id", "specimen_id", "itemid", "charttime", "storetime", "valuenum"])
         .filter(pl.col("itemid").is_in(list(LAB_ITEM_MAP.keys())) & pl.col("valuenum").is_not_null())
         .join(coh_hadm.lazy(), on="hadm_id", how="inner")
+        .join(q_non_art_spec.with_columns(pl.lit(1).alias("is_non_art")), on="specimen_id", how="left")
+        .filter((~pl.col("itemid").is_in([50818, 50820, 50821])) | pl.col("is_non_art").is_null())
         .with_columns(
             pl.col("charttime").str.to_datetime(strict=False).alias("chart_dt"),
             pl.col("storetime").str.to_datetime(strict=False).alias("store_dt"),
@@ -1024,36 +1043,38 @@ def build_states_and_features(
             present["harmonized_imv_avail_hours"].notna() & (present["harmonized_imv_avail_hours"] <= lm)
         ).astype(int)
 
+        alive_at_lm = present["death_hours"].isna() | (present["death_hours"] > lm)
         present["r1_eligible"] = (
-            (present["has_vital_before_lm"] == 1) & (present["prior_any_imv"] == 0)
+            (present["has_vital_before_lm"] == 1) & (present["prior_any_imv"] == 0) & alive_at_lm
         ).astype(int)
         present["r1_storetime_eligible"] = (
-            (present["has_vital_store_before_lm"] == 1) & (present["prior_any_imv_store_le_lm"] == 0)
+            (present["has_vital_store_before_lm"] == 1) & (present["prior_any_imv_store_le_lm"] == 0) & alive_at_lm
         ).astype(int)
 
         onset = present["harmonized_imv_start_hours"]
         proc_onset = present["proc_imv_start_hours"]
         in_icu = onset <= present["icu_los_hours"]
 
-        present["outcome_r1_6h"] = ((present["r1_eligible"] == 1) & (onset > lm) & (onset <= lm + 6.0)).astype(int)
-        present["outcome_r1_6h_in_icu"] = ((present["outcome_r1_6h"] == 1) & in_icu).astype(int)
-        present["outcome_r1_12h"] = ((present["r1_eligible"] == 1) & (onset > lm) & (onset <= lm + 12.0)).astype(int)
-        present["outcome_r1_12h_in_icu"] = ((present["outcome_r1_12h"] == 1) & in_icu).astype(int)
-        present["outcome_r1_24h"] = ((present["r1_eligible"] == 1) & (onset > lm) & (onset <= lm + 24.0)).astype(int)
-        present["outcome_r1_24h_in_icu"] = ((present["outcome_r1_24h"] == 1) & in_icu).astype(int)
+        present["outcome_r1_6h"] = ((present["r1_eligible"] == 1) & in_icu & (onset > lm) & (onset <= lm + 6.0)).astype(int)
+        present["outcome_r1_6h_in_icu"] = present["outcome_r1_6h"]
+        present["outcome_r1_12h"] = ((present["r1_eligible"] == 1) & in_icu & (onset > lm) & (onset <= lm + 12.0)).astype(int)
+        present["outcome_r1_12h_in_icu"] = present["outcome_r1_12h"]
+        present["outcome_r1_24h"] = ((present["r1_eligible"] == 1) & in_icu & (onset > lm) & (onset <= lm + 24.0)).astype(int)
+        present["outcome_r1_24h_in_icu"] = present["outcome_r1_24h"]
 
         # For full EHR-feed storetime eligibility sensitivity: true clinical future IMV in (L, L+6]
         present["outcome_store_elig_true_future_6h"] = (
             (present["r1_storetime_eligible"] == 1)
             & (present["prior_any_imv"] == 0)
+            & in_icu
             & (onset > lm)
             & (onset <= lm + 6.0)
         ).astype(int)
 
-        present["outcome_r1_gap1h"] = ((present["r1_eligible"] == 1) & (onset > lm + 1.0) & (onset <= lm + 6.0)).astype(int)
-        present["outcome_r1_gap2h"] = ((present["r1_eligible"] == 1) & (onset > lm + 2.0) & (onset <= lm + 6.0)).astype(int)
+        present["outcome_r1_gap1h"] = ((present["r1_eligible"] == 1) & in_icu & (onset > lm + 1.0) & (onset <= lm + 6.0)).astype(int)
+        present["outcome_r1_gap2h"] = ((present["r1_eligible"] == 1) & in_icu & (onset > lm + 2.0) & (onset <= lm + 6.0)).astype(int)
         present["outcome_proc_confirmed_6h"] = (
-            (present["r1_eligible"] == 1) & proc_onset.notna() & (onset > lm) & (onset <= lm + 6.0)
+            (present["r1_eligible"] == 1) & (proc_onset <= present["icu_los_hours"]) & (proc_onset > lm) & (proc_onset <= lm + 6.0)
         ).astype(int)
         present["outcome_intub_confirmed_6h"] = (
             (present["r1_eligible"] == 1) & (present["intub_proc_hours"] > lm) & (present["intub_proc_hours"] <= lm + 6.0)
@@ -1277,7 +1298,7 @@ def main() -> None:
     if args.work_dir is not None:
         BASE_DIR = args.work_dir.resolve()
         OUT_PROC_DIR = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-        OUT_RES_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "audit"
+        OUT_RES_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "audit"
     if args.mimic_dir is not None:
         RAW_DIR = args.mimic_dir.resolve()
         SSD_HOSP_DIR = RAW_DIR / "hosp"

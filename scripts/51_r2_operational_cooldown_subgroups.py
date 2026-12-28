@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-BMJ Health & Care Informatics Major Revision (R1 Cleanroom Pipeline):
+Study 5 BMJHCI R1 (Path B Complete Cleanroom Edition):
 Operational Evaluation, 1,000 Patient-Cluster Bootstrap CIs, Paired Contrasts (incl. All-Predictor
 storetime < L vs Primary), Admission-Year-Adjusted Bootstrap CIs, Self-Contained DNI/CMO &
 In-ICU Competing-Death Sensitivities, Cooldown, 2x2 Factorial, Subgroups, and DCA.
@@ -21,10 +21,10 @@ from sklearn.metrics import average_precision_score, brier_score_loss, roc_auc_s
 
 
 BASE_DIR = Path(os.environ.get("BMJHCI_WORK_DIR", str(Path(__file__).resolve().parent.parent)))
-PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
+PROC_R1 = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
 PROC_V25 = BASE_DIR / "data" / "processed" / "v25_clinical_upgrade"
-MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
-OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "operational"
+MOD_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
+OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "operational"
 
 SEED = 42
 N_BOOT = 1000
@@ -130,6 +130,7 @@ def bootstrap_quota_and_discrimination(
     ev_t_all = df_wide["event_time_r1_hours"].to_numpy()
     cid_all = df_wide["case_id"].astype(str).to_numpy()
     uniq_ids, pt_rows, draws = build_bootstrap_indices(cid_all, n_boot=n_boot, seed=SEED)
+    cid_rank_all = np.searchsorted(uniq_ids, cid_all)
     n_pts = len(uniq_ids)
     scores = {m: df_wide[c].astype(float).to_numpy() for m, c in model_cols.items()}
 
@@ -189,7 +190,7 @@ def bootstrap_quota_and_discrimination(
                 disc_boot[m]["brier"][b_idx] = brier_score_loss(yb, pb)
                 disc_boot[m]["eo"][b_idx] = pb.sum() / ev_b
 
-            ord_idx = np.argsort(-pb, kind="mergesort")
+            ord_idx = np.lexsort((lmb, cid_rank_all[r_idx], -pb))
             y_ord = yb[ord_idx]
             pid_ord = b_pid[ord_idx]
             lm_ord = lmb[ord_idx]
@@ -293,7 +294,9 @@ def bootstrap_quota_and_discrimination(
         ("Logistic Regression (charting-only)", "Logistic Regression"),
         ("LightGBM (all storetime < L)", "LightGBM"),
         ("Logistic Regression (all storetime < L)", "Logistic Regression"),
+        ("LightGBM (all storetime < L)", "Logistic Regression (all storetime < L)"),
         ("LightGBM (all storetime < L)", "Modified NEWS2 (storetime < L)"),
+        ("Logistic Regression (all storetime < L)", "Modified NEWS2 (storetime < L)"),
         ("LightGBM (admit-year split)", "Logistic Regression (admit-year split)"),
         ("LightGBM (admit-year split)", "Modified NEWS2 (admit-year split)"),
         ("Logistic Regression (admit-year split)", "Modified NEWS2 (admit-year split)"),
@@ -362,7 +365,10 @@ def run_cooldown_reanalysis(df_wide: pd.DataFrame, total_scheduled_n: int) -> pd
     rows = []
     for basis, denom_n, bud in [("eligible_5pct", n_elig, 0.05), ("all_scheduled_5pct", total_scheduled_n, 0.05)]:
         k = min(int(np.ceil(denom_n * bud)), n_elig)
-        for mname, col in [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr")]:
+        cd_models = [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr")]
+        if "p_lgb_st" in df_wide.columns:
+            cd_models.extend([("LightGBM (all storetime < L)", "p_lgb_st"), ("Logistic Regression (all storetime < L)", "p_lr_st")])
+        for mname, col in cd_models:
             base_alerts = df_wide.sort_values([col, "case_id", "landmark_hours"], ascending=[False, True, True], kind="mergesort").head(k)
             base_cap = float(100.0 * base_alerts["outcome_r1_6h"].sum() / n_ev)
             for cd in [0.0, 6.0, 12.0]:
@@ -426,11 +432,16 @@ def run_factorial_2x2(fact_df: pd.DataFrame) -> pd.DataFrame:
                 pool = fact_df[fact_df["r1_eligible"] == 1] if filt == "on" else fact_df
                 top = pool.sort_values([col, "case_id", "landmark_hours"], ascending=[False, True, True], kind="mergesort").head(k)
                 det = int(top["outcome_r1_6h"].sum())
-                inelig = int((top["r1_eligible"] == 0).sum())
+                inelig_mask = top["r1_eligible"] == 0
+                inelig = int(inelig_mask.sum())
+                inelig_imv = int((inelig_mask & (top["prior_any_imv"] == 1)).sum()) if "prior_any_imv" in top.columns else -1
+                inelig_novit = int((inelig_mask & (top["prior_any_imv"] == 0)).sum()) if "prior_any_imv" in top.columns else -1
                 rows.append({
                     "budget_basis": basis, "model": mname, "cell": cell,
                     "target": target, "eligibility_filter": filt,
                     "alerts": k, "ineligible_alerts": inelig,
+                    "ineligible_prior_imv": inelig_imv,
+                    "ineligible_no_vital": inelig_novit,
                     "ineligible_alert_pct": float(100.0 * inelig / max(k, 1)),
                     "incident_events_detected": det,
                     "incident_capture_pct": float(100.0 * det / max(ev_total, 1)),
@@ -590,7 +601,10 @@ def run_subgroups_and_competing(df_wide: pd.DataFrame, n_boot: int = N_BOOT) -> 
     for sname, smask, ycol in sens_defs:
         d = df_cs[smask.to_numpy()].copy()
         ks = int(np.ceil(len(d) * 0.05))
-        for mname, col in [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr")]:
+        cd_models = [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr")]
+        if "p_lgb_st" in df_wide.columns:
+            cd_models.extend([("LightGBM (all storetime < L)", "p_lgb_st"), ("Logistic Regression (all storetime < L)", "p_lr_st")])
+        for mname, col in cd_models:
             ys = d[ycol].astype(int).to_numpy()
             ps = d[col].to_numpy()
             if len(ys) == 0 or ys.sum() == 0 or ys.sum() == len(ys):
@@ -617,7 +631,10 @@ def run_dca(df_wide: pd.DataFrame) -> pd.DataFrame:
     for thr in thresholds:
         odds = thr / (1.0 - thr)
         nb_all = prev - (1.0 - prev) * odds
-        for mname, col in [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr"), ("Modified NEWS2 (no O2)", "p_news2")]:
+        dca_models = [("LightGBM", "p_lgb"), ("Logistic Regression", "p_lr"), ("Modified NEWS2 (no O2)", "p_news2")]
+        if "p_lgb_st" in df_wide.columns:
+            dca_models.append(("LightGBM (all storetime < L)", "p_lgb_st"))
+        for mname, col in dca_models:
             p = df_wide[col].to_numpy()
             al = p >= thr
             tp = int(np.sum(al & (y == 1)))
@@ -649,10 +666,10 @@ def main() -> None:
     N_BOOT = args.n_boot
     if args.work_dir is not None:
         BASE_DIR = args.work_dir.resolve()
-        PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
+        PROC_R1 = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
         PROC_V25 = BASE_DIR / "data" / "processed" / "v25_clinical_upgrade"
-        MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
-        OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "operational"
+        MOD_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
+        OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "operational"
 
     t0 = time.time()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -765,6 +782,26 @@ def main() -> None:
             )
             adm_disc.to_csv(OUT_DIR / "r1_pathb_admission_year_performance_with_ci.csv", index=False)
             adm_cont.to_csv(OUT_DIR / "r1_pathb_admission_year_contrasts.csv", index=False)
+
+    strict_path = MOD_DIR / "r2_strict_nonoverlapping_predictions.parquet"
+    if strict_path.exists():
+        st_p = pd.read_parquet(strict_path)
+        st_te = st_p[st_p["split"] == "test"]
+        st_va = st_p[st_p["split"] == "validation"]
+        if len(st_te) > 0 and st_te["outcome_r1_6h"].sum() > 0:
+            st_lgb = st_te[st_te["model"] == "LightGBM"].copy().reset_index(drop=True).rename(columns={"y_pred_lm_cal": "p_lgb"})
+            st_lr = st_te[st_te["model"] == "Logistic Regression"][["case_id", "landmark_hours", "y_pred_lm_cal"]].rename(columns={"y_pred_lm_cal": "p_lr"})
+            st_wide = st_lgb.merge(st_lr, on=["case_id", "landmark_hours"], how="inner", validate="one_to_one")
+            st_va_lgb = st_va[st_va["model"] == "LightGBM"]
+            st_wide["p_news2"] = fit_score_cal(st_va_lgb, st_wide, "baseline_mnews2")
+            sched_st_n = int(len(states[(states["is_unplanned_non_cvicu"] == 1) & (states["min_admit_year"] >= 2017)]))
+            st_disc, st_cont, _ = bootstrap_quota_and_discrimination(
+                st_wide,
+                {"LightGBM (admit-year split)": "p_lgb", "Logistic Regression (admit-year split)": "p_lr", "Modified NEWS2 (admit-year split)": "p_news2"},
+                "outcome_r1_6h", max(sched_st_n, len(st_wide)), n_boot=N_BOOT,
+            )
+            st_disc.to_csv(OUT_DIR / "r2_strict_nonoverlapping_performance_with_ci.csv", index=False)
+            st_cont.to_csv(OUT_DIR / "r2_strict_nonoverlapping_contrasts.csv", index=False)
 
     print("[3/6] Closest-alert cooldown re-analysis...")
     cd_df = run_cooldown_reanalysis(wide, total_scheduled_test_n)

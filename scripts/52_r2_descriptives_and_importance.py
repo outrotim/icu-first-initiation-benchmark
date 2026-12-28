@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-BMJ Health & Care Informatics Major Revision (R1 Cleanroom Pipeline):
+Study 5 BMJHCI R1 (Path B Complete Cleanroom Edition):
 Cohort Characteristics (Table S1), Predictor Dictionary & Missingness (Tables S3A/B, plus storetime
 missingness comparison), and Grouped Permutation Importance.
 """
@@ -24,9 +24,9 @@ from sklearn.preprocessing import StandardScaler
 
 
 BASE_DIR = Path(os.environ.get("BMJHCI_WORK_DIR", str(Path(__file__).resolve().parent.parent)))
-PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
-OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "descriptives"
+PROC_R1 = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
+MOD_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
+OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "descriptives"
 
 SEED = 42
 TRAIN_ERAS = {"2008 - 2010", "2011 - 2013"}
@@ -34,22 +34,22 @@ VAL_ERAS = {"2014 - 2016"}
 TEST_ERAS = {"2017 - 2019", "2020 - 2022"}
 
 VARIABLE_SPEC = [
-    ("heart_rate", "Heart rate", "chartevents", "220045", "bpm", "20-300", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("map", "Mean arterial pressure", "chartevents", "220052, 220181, 225312", "mmHg", "20-200", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("sbp", "Systolic blood pressure", "chartevents", "220050, 220179, 225309", "mmHg", "40-300", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("spo2", "Peripheral oxygen saturation (SpO2)", "chartevents", "220277", "%", "50-100", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("temperature", "Body temperature", "chartevents", "223761 (F->C), 223762", "deg C", "30-42", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("resp_rate", "Respiratory rate (bedside/spontaneous)", "chartevents", "220210 (excludes Set RR 224688)", "breaths/min", "4-70", "Hourly mean", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
-    ("gcs_total", "Glasgow Coma Scale (total E+V+M)", "chartevents", "220739, 223900 (excl ETT), 223901", "score", "3-15", "Hourly sum of E+V+M", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("heart_rate", "Heart rate", "chartevents", "220045", "bpm", "20-300", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("map", "Mean arterial pressure", "chartevents", "220052, 220181, 225312", "mmHg", "20-200", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("sbp", "Systolic blood pressure", "chartevents", "220050, 220179, 225309", "mmHg", "40-300", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("spo2", "Peripheral oxygen saturation (SpO2)", "chartevents", "220277", "%", "50-100", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("temperature", "Body temperature", "chartevents", "223761 (F->C), 223762", "deg C", "30-42", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("resp_rate", "Respiratory rate (bedside/spontaneous)", "chartevents", "220210 (excludes Set RR 224688)", "breaths/min", "4-70", "Hourly mean", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
+    ("gcs_total", "Glasgow Coma Scale (total E+V+M)", "chartevents", "220739, 223900 (excl ETT), 223901", "score", "3-15", "Hourly sum of E+V+M", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
     ("lactate", "Blood lactate", "labevents", "50813", "mmol/L", "0-30", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("creatinine", "Serum creatinine", "labevents", "50912", "mg/dL", "0-30", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("bilirubin", "Total bilirubin", "labevents", "50885", "mg/dL", "0-50", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("platelets", "Platelet count", "labevents", "51265", "K/uL", "0-1500", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
     ("wbc", "White blood cell count", "labevents", "51301", "K/uL", "0-500", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
-    ("pao2", "Arterial/blood oxygen tension (PaO2)", "labevents", "50821", "mmHg", "20-600", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
-    ("paco2", "Arterial/blood CO2 tension (PaCO2)", "labevents", "50818", "mmHg", "10-150", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
-    ("ph", "Blood pH", "labevents", "50820", "pH units", "6.80-7.80", "Hourly mean", "charttime in [L-6, L) AND storetime < L"),
-    ("urine_output", "Urine output", "outputevents", "226557-226567, 226584, 227488, 227489", "mL/h", "0-10000", "Hourly sum", "Primary: charttime in [L-6, L); Sensitivity: + storetime < L"),
+    ("pao2", "Arterial oxygen tension (PaO2)", "labevents", "50821 (excludes non-arterial via specimen 50800)", "mmHg", "20-600", "Hourly mean", "charttime in [L-6, L) AND storetime < L; arterial specimen only"),
+    ("paco2", "Arterial CO2 tension (PaCO2)", "labevents", "50818 (excludes non-arterial via specimen 50800)", "mmHg", "10-150", "Hourly mean", "charttime in [L-6, L) AND storetime < L; arterial specimen only"),
+    ("ph", "Arterial blood pH", "labevents", "50820 (excludes non-arterial via specimen 50800)", "pH units", "6.80-7.80", "Hourly mean", "charttime in [L-6, L) AND storetime < L; arterial specimen only"),
+    ("urine_output", "Urine output", "outputevents", "226557-226567, 226584, 227489 (excludes GU Irrigant In 227488)", "mL/h", "0-10000", "Hourly sum", "Primary: charttime in [L-6, L); Co-primary EHR-posted: + storetime < L"),
 ]
 
 ALL_SUMMARIES = ["last", "mean", "min", "max", "slope", "missing_rate", "time_since_last", "delta6h"]
@@ -244,9 +244,9 @@ def main() -> None:
     args = ap.parse_args()
     if args.work_dir is not None:
         BASE_DIR = args.work_dir.resolve()
-        PROC_R1 = BASE_DIR / "data" / "processed" / "v30_bmjhci_r1"
-        MOD_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "models"
-        OUT_DIR = BASE_DIR / "results" / "high_tier_upgrade" / "v30_bmjhci_r1" / "descriptives"
+        PROC_R1 = Path(os.environ.get("BMJHCI_PROC_DIR", str(BASE_DIR / "data" / "processed" / "v30_bmjhci_r1")))
+        MOD_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "models"
+        OUT_DIR = BASE_DIR / "results" / "bmjhci_r2" / "v31_bmjhci_r2" / "descriptives"
 
     t0 = time.time()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
